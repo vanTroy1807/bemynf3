@@ -1,0 +1,13 @@
+[Event "Training game"]
+[Site "Local"]
+[Date "2026.01.02"]
+[Round "1"]
+[White "River"]
+[Black "Stone"]
+[WhiteElo "1200"]
+[BlackElo "1250"]
+[Result "0-1"]
+[TimeControl "300+2"]
+[Opening "Fool's Mate"]
+
+1. f3 {[%clk 0:05:00]} e5 2. g4 Qh4# 0-1
