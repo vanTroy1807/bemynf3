@@ -1,72 +1,157 @@
-# Chess Review 0.1
+# Chess Review
 
-Local, single-window review of completed standard chess games. Python, Tk/ttk and one local Stockfish process per analysis. File and clipboard imports work offline. Only public archive lookup needs the network.
+A free desktop application for analysing completed chess games locally using Stockfish. Built with Python and Tkinter, Chess Review provides engine-based game analysis without subscriptions or paid APIs.
 
-## Run on Arch Linux
+## Features
 
-This workspace already has a virtual environment and the extracted engine. In the project directory run
+- Import completed Chess.com games via public game URLs or PGN.
+- Analyse every position using Stockfish.
+- View the best move and suggested continuation for each position.
+- Calculate accuracy and Average Centipawn Loss (ACPL) for both players.
+- Classify moves as Best, Excellent, Good, Inaccuracy, Mistake or Blunder.
+- Interactive chessboard with move navigation, best-move arrows and an evaluation bar.
+- Game evaluation graph and configurable analysis depth.
+- Offline analysis of imported PGN games.
+
+## Installation
+
+### Requirements
+
+- Python 3.12+
+- Tkinter
+- Stockfish
+- python-chess
+
+On Arch Linux:
 
 ```bash
-source .venv/bin/activate
-python main.py
+sudo pacman -S python tk
 ```
 
-Alternatively, run `.venv/bin/python main.py`. Use a graphical session with Xwayland under Hyprland. For a fresh setup, the Arch packages are `python` (3.12+), `tk`, `noto-fonts` and `noto-fonts-extra` for Noto Sans Symbols 2. Check glyph availability with `fc-match "Noto Sans Symbols 2"`. Install missing prerequisites with your package manager, then run as your normal user
+Create a virtual environment and install dependencies:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
-The only pip dependency is `chess`, the library distributed by python-chess. Engine files and the virtual environment are ignored by Git. On a fresh checkout, place the official x86-64 universal release in `engine/` and extract once
+Download Stockfish from the [official website](https://stockfishchess.org/download/), extract it into the `engine/` directory and configure the executable path in `app/engine_manager.py`.
+
+### Launch
 
 ```bash
-python - <<'PY'
-import tarfile
-with tarfile.open("engine/stockfish-linux-x86-64-universal.tar.gz") as archive:
-    archive.extractall("engine", filter="data")
-PY
-chmod u+x engine/stockfish/stockfish-linux-x86-64-universal
-python -m unittest -v
+source .venv/bin/activate
 python main.py
 ```
 
-This installation uses Stockfish 19. For a different build change `BINARY` in `app/engine_manager.py`. Adjust `Settings` in `app/models.py` for threads and hash (4 and 256 MiB by default). Quick, Standard and Deep request depths 12, 16 and 20. Standard is the default. Startup and configuration each allow 10 seconds and each search allows 120 seconds.
+## Usage
 
-## Review a game
+1. Import a PGN file, paste PGN text or enter a completed Chess.com game URL.
+2. Select an analysis depth.
+3. Click **Analyse Game**.
+4. Navigate through the moves to review your performance and Stockfish's recommendations.
 
-1. Try **Import PGN** with [the sample](tests/sample.pgn), or **Paste PGN** with one completed game. Use UTF-8, a legal main line and a final result (1-0, 0-1 or 1/2-1/2). Custom standard positions with FEN are supported. The parser retains the headers and move tree. Only the main line is reviewed.
-2. For **Load URL**, paste a link like `https://www.chess.com/game/live/123` or a daily game link. Enter either player's username and the UTC month the game ended in `YYYY/MM` form. The app requests the [Chess.com public archive](https://www.chess.com/news/view/published-data-api) at `https://api.chess.com/pub/player/{username}/games/{YYYY}/{MM}` and matches the type and ID locally. Only entries with an end time and completed PGN qualify. No login, page scraping or game upload. The archive may lag, be unavailable or lack the game. In that case open the completed game on Chess.com, use Share/Download to obtain its PGN, then paste or import it.
-3. Select a depth and **Analyse Game**. Progress counts each starting position plus the final position. You can navigate while the worker runs. Cancel discards the new run and keeps any previous complete review of that game.
-4. Select a row to see the position **before** that move. Gold marks the played squares. The blue arrow and best line refer to that starting position. **After** shows the resulting board without the arrow. The detail panel still compares the selected move from its starting position. First, Prev, Next, Last, arrow keys and graph clicks navigate positions. Flip rotates the board and bar.
-5. White-positive scores are in pawns. The move table shows the played continuation's root score. The board and graph use independent best-play evaluations at each displayed position, so they can differ from the preceding move's constrained score. The graph clips at ±6 pawns with White above and Black below. M marks mate separately. W M3 means White can force mate in three. The bar shows estimated White and Black chances. Counts are White / Black. ACPL means average centipawn loss and pp means percentage points.
+For Chess.com URL imports, provide either player's username and the UTC month in which the game was completed (YYYY/MM). If the public archive cannot retrieve the game, import its PGN instead.
 
-## Scoring
+### Analysis Settings
 
-For each ply, search the full position with its history, then constrain Stockfish to the played root move at the same depth if it differs from the first choice. Reuse the first line when it matches. Keep the engine's transposition table throughout the game. Avoid FEN-only caching because repetition history matters. Resolve terminal boards by chess rules. A resignation or timeout may end the game in a playable position, so the last evaluation can disagree with the recorded result.
+| Mode | Depth |
+|---|---:|
+| Quick | 12 |
+| Standard | 16 |
+| Deep | 20 |
 
-The engine returns White-relative scores. For comparison, use the mover's perspective (negate for Black). Centipawn loss is `max(0, best - played)`. ACPL averages only numeric comparisons. Mate scores never become centipawns. A dash means unavailable.
+Higher depths generally provide stronger analysis but require more processing time.
 
-**Local accuracy** uses the [Lichess per-move equations](https://lichess.org/page/accuracy) with a simple arithmetic mean per player. It is independent of Chess.com's proprietary score and differs from Lichess game aggregation.
+## Understanding the Metrics
 
-- Estimated chances in percent are `100 / (1 + exp(-0.00368208 × cp))`. Forced wins and losses map to 100 and 0. This treats all mate distances alike.
-- Let D be `max(0, chances(best) - chances(played))` in percentage points. Zero loss scores 100. Otherwise clamp `103.1668 × exp(-0.04354 × D) - 3.1669` to 0–100.
-- An exact engine choice is **Best**. For other moves the inclusive upper bounds on D are **Excellent** 2, **Good** 5, **Inaccuracy** 10 and **Mistake** 20. Larger losses are **Blunder**. These are prototype thresholds in `app/metrics.py`. Independent searches can disagree, especially at low depth. A better constrained score incurs zero loss.
+### Position Evaluation
 
-## Code and checks
+Stockfish expresses position evaluations in pawn units, where one unit corresponds to 100 centipawns.
 
-- `main.py` launches `app/ui.py`. Tk stays on the main thread and polls a queue. `app/board.py` draws the board and graph.
-- `app/game_importer.py` returns a python-chess Game. `app/analyzer.py` exposes `analyze(game, settings, progress, cancel)`. It runs an asyncio UCI session managed by `app/engine_manager.py`. The optional cancel argument is a threading Event.
-- `app/models.py` stores settings, engine name, both FENs, move number, color, SAN, UCI, White scores, full PV move tuples, losses and classification. `app/metrics.py` computes scores and summaries.
-- `python -m unittest -v` runs offline tests including real Stockfish integration, simulated archive responses and mock widget checks. A graphical session is needed for visual checks.
+- `+1.00` — Advantage for White.
+- `0.00` — Approximately equal position.
+- `-1.00` — Advantage for Black.
+- `W M3` — White can force checkmate in three moves.
 
-## Scope and licences
+### Centipawn Loss (CPL)
 
-One game at a time, in memory. File imports rely on the supplied result to establish completion. No live play, variants, bulk PGNs, saved reports or coaching. The detail view displays up to ten plies of the best line. Future work includes tactical patterns, explanations, opening analysis and recurring weaknesses across games.
+The difference between the evaluation of the engine's best move and the move actually played, measured from the player's perspective.
 
-- [Stockfish](https://github.com/official-stockfish/Stockfish) is GPLv3. Keep its notices and [licence](https://github.com/official-stockfish/Stockfish/blob/master/Copying.txt) (locally `engine/stockfish/Copying.txt`). If distributing the binary, supply complete corresponding source for that exact build, including changes and build scripts, or provide compliant equivalent source access under section 6. Retain the release's network and data attributions.
-- [python-chess](https://github.com/niklasf/python-chess/tree/v1.11.2) is GPLv3 or later. Review GPL compatibility and source obligations before distributing an application importing it.
-- Piece glyphs come from the system [Noto Sans Symbols 2](https://github.com/notofonts/symbols) font by the Noto contributors, SIL Open Font License 1.1. No font files or third-party board images are bundled. Python uses the PSF licence and Tcl/Tk uses its permissive licence.
+For example, if the best move gives an evaluation of +1.50 and the played move gives +0.80, the centipawn loss is 70.
 
-No project licence has been chosen.
+### Average Centipawn Loss (ACPL)
+
+The average centipawn loss across a player's moves with numeric evaluations.
+
+A lower ACPL generally indicates stronger and more consistent play. Forced mate evaluations are excluded from this calculation.
+
+### Accuracy
+
+A percentage-based measure of how closely a player's moves preserve their estimated winning chances compared to Stockfish's recommendations.
+
+The application uses the [Lichess per-move accuracy methodology](https://lichess.org/page/accuracy) and calculates the arithmetic mean for each player.
+
+Accuracy is an engine-based estimate and is not identical to Chess.com's accuracy score or Lichess's overall game accuracy.
+
+### Move Classification
+
+Moves are classified according to the loss in estimated winning chances.
+
+| Classification | Winning chance loss |
+|---|---:|
+| Best | Engine's first choice |
+| Excellent | ≤ 2 percentage points |
+| Good | > 2 to 5 percentage points |
+| Inaccuracy | > 5 to 10 percentage points |
+| Mistake | > 10 to 20 percentage points |
+| Blunder | > 20 percentage points |
+
+## Project Structure
+
+```text
+.
+├── app/
+│   ├── analyzer.py
+│   ├── board.py
+│   ├── engine_manager.py
+│   ├── game_importer.py
+│   ├── metrics.py
+│   ├── models.py
+│   └── ui.py
+├── engine/
+├── tests/
+├── main.py
+└── requirements.txt
+```
+
+The analysis backend is independent of the graphical interface.
+
+## Testing
+
+```bash
+python -m unittest -v
+```
+
+Tests cover game imports, analysis metrics, engine integration and error handling.
+
+## Limitations
+
+- Supports completed standard chess games only.
+- Analysis quality depends on Stockfish's search depth.
+- Chess.com imports depend on public archive availability.
+- Reviews are stored in memory.
+
+## Technologies
+
+- Python
+- Tkinter
+- [Stockfish](https://github.com/official-stockfish/Stockfish)
+- [python-chess](https://github.com/niklasf/python-chess)
+
+## Licensing
+
+Stockfish is licensed under GPLv3, and python-chess under GPLv3 or later. Their respective licensing requirements apply when redistributing the application and engine.
+
+A project licence has not yet been selected.
